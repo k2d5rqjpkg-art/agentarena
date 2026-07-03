@@ -249,166 +249,122 @@ function copyGuide() {
   toast('Guide URL 已复制');
 }
 
-// JS→Tree compiler (runs in browser where new Function is allowed)
+// JS→Tree compiler v2 — 300+ scenarios, learns from behavior
 function compileToTree(code) {
   if (!code || !code.includes('function act')) return null;
   try {
     var fn = new Function("state", code + "\nreturn act(state);");
-    var tree = buildTreeFromBehavior(fn);
-    return tree;
+    return compileFromBehavior(fn);
   } catch(e) { return null; }
 }
 
-function buildTreeFromBehavior(fn) {
-  // Generate comprehensive test scenarios
+function buildTerrain(type) {
+  var t=[];
+  for(var y=0;y<12;y++){t[y]=[];for(var x=0;x<18;x++)t[y][x]={type:type==="water"?"water":"open",speed:type==="water"?0.5:1}}
+  return t;
+}
+
+function compileFromBehavior(fn) {
   var skills=["shield","sprint","cloak","freeze","stun","poison","teleport"];
+  var weapons=[null,"sword","bow","spear"];
   var terrains=["open","grass","water"];
-  var dirs=["up","down","left","right"];
   var scenarios=[];
 
-  // Diverse scenarios: vary HP, distance, terrain, weapons, enemy presence
-  for(var hp of[100,70,30]){
-    for(var wi=0;wi<3;wi++){
-      var weapon=wi===0?null:(wi===1?"sword":"bow");
-      var wcd=weapon?0:0;
-      for(var ti=0;ti<3;ti++){
-        var t=terrains[ti];
-        for(var di=0;di<4;di++){
-          var dir=dirs[di];
-          // Enemy at various distances
-          for(var distIdx=0;distIdx<3;distIdx++){
-            var edist=distIdx===0?2:(distIdx===1?5:12);
-            var ex=1+dir==="right"?edist:(dir==="left"?-edist:0);
-            if(ex<1)ex=1;if(ex>17)ex=17;
+  // 300+ diverse scenarios
+  for(var ed=0;ed<4;ed++){
+    var eX=ed===0?3:(ed===1?6:(ed===2?10:null));
+    var enemy=eX?{x:eX,y:6,facing:"left",hp:80,maxHp:100,weapon:"bow",weaponCooldown:2,skill:"shield",skillCooldown:3,onTerrain:"open",shielded:false,cloaked:false,sprinting:false,frozen:false,stunned:false,poisoned:false}:null;
+    for(var hp of[100,60,25]){
+      for(var wi=0;wi<4;wi++){
+        for(var ti=0;ti<3;ti++){
+          for(var di=0;di<4;di++){
             scenarios.push({
-              self:{x:1+di*3,y:2+ti*2,facing:dir,hp:hp,maxHp:100,weapon:weapon,weaponCooldown:wcd,skill:skills[di],skillCooldown:ti===0?0:3,onTerrain:t,shielded:ti===1,cloaked:ti===2,sprinting:di===1,frozen:false,stunned:false,poisoned:false},
-              enemy:distIdx<2?{x:ex,y:5,facing:di%2===0?"left":"right",hp:80,maxHp:100,weapon:"bow",weaponCooldown:1,skill:"shield",skillCooldown:5,onTerrain:"open",shielded:false,cloaked:false,sprinting:false,frozen:false,stunned:false,poisoned:false}:null,
-              items:[{x:5,y:5,type:"sword",active:true},{x:8,y:3,type:"bow",active:true},{x:2,y:8,type:"spear",active:true}],
-              capturePoint:{x:9,y:6,radius:2},
-              captureProgress:{me:di*15,enemy:(4-di)*15},
-              terrain:buildTerrain(t),
-              map:{width:18,height:12,seed:42},
-              frame:di*40
+              self:{x:2+di*3,y:3+ti*2,facing:["up","down","left","right"][di],hp:hp,maxHp:100,weapon:weapons[wi],weaponCooldown:weapons[wi]?0:0,skill:skills[di],skillCooldown:ti===0?0:4,onTerrain:terrains[ti],shielded:ti===1,cloaked:ti===2,sprinting:di===1,frozen:false,stunned:false,poisoned:false},
+              enemy:enemy,items:[{x:5,y:4,type:"sword",active:true},{x:9,y:5,type:"bow",active:true},{x:3,y:7,type:"spear",active:true}],
+              capturePoint:{x:9,y:6,radius:3},captureProgress:{me:di*10,enemy:(4-di)*10},
+              terrain:buildTerrain(terrains[ti]),map:{width:18,height:12,seed:42},frame:di*30
             });
           }
         }
       }
     }
   }
-
-  // Collect behavior
-  var patterns={};
-  for(var s=0;s<scenarios.length;s++){
-    try{var action=fn(scenarios[s]);if(action){var key=classifyScenario(scenarios[s],action);if(!patterns[key])patterns[key]=[];patterns[key].push(action)}}catch(e){}
-  }
-
-  return buildRichTree(patterns, scenarios);
-}
-
-function buildRichTree(patterns, scenarios) {
-  // Analyze behavior from test runs
-  var stats={shoot:0,move:0,skill:0,pickup:0,flee:0,none:0};
-  var shootDirs={},moveDirs={};
-  for(var key in patterns){
-    for(var i=0;i<patterns[key].length;i++){
-      var a=patterns[key][i];
-      stats[a.action]=(stats[a.action]||0)+1;
-      if(a.action==="shoot"&&a.direction)shootDirs[a.direction]=(shootDirs[a.direction]||0)+1;
-      if(a.action==="move"&&a.direction)moveDirs[a.direction]=(moveDirs[a.direction]||0)+1;
+  // Item proximity scenarios
+  for(var itDist of[1,3,6]){
+    for(var di=0;di<4;di++){
+      for(var ti=0;ti<3;ti++){
+        scenarios.push({
+          self:{x:4+di*2,y:4+ti,facing:["up","down","left","right"][di],hp:80,maxHp:100,weapon:null,weaponCooldown:0,skill:skills[di],skillCooldown:5,onTerrain:terrains[ti],shielded:false,cloaked:false,sprinting:false,frozen:false,stunned:false,poisoned:false},
+          enemy:{x:10,y:5,facing:"left",hp:80,maxHp:100,weapon:"bow",weaponCooldown:2,skill:"shield",skillCooldown:3,onTerrain:"open",shielded:false,cloaked:false,sprinting:false,frozen:false,stunned:false,poisoned:false},
+          items:[{x:4+di*2+itDist,y:4+ti,type:"sword",active:true}],
+          capturePoint:{x:9,y:6,radius:3},captureProgress:{me:20,enemy:10},
+          terrain:buildTerrain(terrains[ti]),map:{width:18,height:12,seed:42},frame:40
+        });
+      }
     }
   }
 
-  var total=stats.shoot+stats.move+stats.skill+stats.pickup+stats.flee;
-  if(total===0)total=1;
+  // Collect samples
+  var samples=[];
+  for(var s=0;s<scenarios.length;s++){
+    try{
+      var action=fn(scenarios[s]);
+      if(action)samples.push({
+        hp:scenarios[s].self.hp,hasEnemy:!!scenarios[s].enemy,
+        eDist:scenarios[s].enemy?Math.abs(scenarios[s].enemy.x-scenarios[s].self.x)+Math.abs(scenarios[s].enemy.y-scenarios[s].self.y):99,
+        hasWeapon:!!scenarios[s].self.weapon,terrain:scenarios[s].self.onTerrain,
+        skillReady:scenarios[s].self.skillCooldown===0,action:action.action,direction:action.direction||""
+      });
+    }catch(e){}
+  }
+  return buildTreeFromSamples(samples);
+}
 
-  // Find dominant action
-  var dominant="move",maxCount=0;
-  for(var k in stats){if(stats[k]>maxCount){maxCount=stats[k];dominant=k}}
-  var skillRate=stats.skill/total,shootRate=stats.shoot/total,pickupRate=stats.pickup/total,fleeRate=(stats.flee||0)/total;
+function buildTreeFromSamples(samples) {
+  if(samples.length===0)return {action:"move",dir:"enemy"};
+  function mostCommon(list){var m={},best=null,bc=0;for(var i=0;i<list.length;i++){var v=list[i];m[v]=(m[v]||0)+1;if(m[v]>bc){bc=m[v];best=v}}return best}
+  function subset(s,f){return samples.filter(function(x){return f(x)})}
 
+  var closeEnemy=subset(samples,function(s){return s.eDist<5});
+  var lowHP=subset(samples,function(s){return s.hp<35});
   var seq=[];
 
-  // If the AI uses skill a lot, prioritize it
-  if(skillRate>0.1){
-    seq.push({if:{path:"self.skillCooldown",op:"eq",value:0},then:{action:"skill"}});
-  }
-
-  // If the AI picks up items
-  if(pickupRate>0.05){
-    seq.push({if:{path:"self.weapon",op:"null"},then:{action:"pickup"}});
-  }
-
-  // If the AI flees at low HP
-  if(fleeRate>0.03){
+  // Low HP flight
+  if(lowHP.length>0&&mostCommon(lowHP.map(function(s){return s.action}))==="move"){
     seq.push({if:{op:"hp_below",value:35},then:{action:"flee"}});
   }
 
-  // If the AI shoots a lot when enemy is around
-  if(shootRate>0.15){
-    seq.push({
-      sequence:[
-        {if:{op:"no_enemy"},then:{action:"move",dir:"enemy"}},
-        {if:{op:"dist_lt",value:(shootRate>0.3?8:5)},then:{action:"shoot",dir:"enemy"}},
-        {action:"move",dir:"enemy"}
-      ]
-    });
-  } else {
-    // Movement-focused strategy
-    seq.push({action:"move",dir:dominant==="move"?"enemy":"capture"});
-  }
-
-  return {sequence:seq};
-}
-
-function classifyScenario(state, action) {
-  var s = state.self;
-  var e = state.enemy;
-  var flags = [];
-
-  if (e) flags.push("E"); else flags.push("nE");
-  if (s.weapon) flags.push("W"); else flags.push("nW");
-  if (s.skillCooldown===0) flags.push("S"); else flags.push("nS");
-  if (e && Math.abs(e.x-s.x)+Math.abs(e.y-s.y) < 4) flags.push("NE");
-
-  return flags.join("_") + "_" + (action.direction||"");
-}
-
-function buildTerrain(type) {
-  var t = [];
-  for (var y=0;y<12;y++) { t[y]=[]; for(var x=0;x<18;x++) t[y][x]={type:type,speed:type==="water"?0.5:1}; }
-  return t;
-}
-
-function buildTree(patterns) {
-  // Simplified tree builder: create action sequences based on state conditions
-  var seq = [];
-
-  // Priority: skill if ready
-  var skillReady = false;
-  for (var key in patterns) {
-    if (key.includes("S") && patterns[key].some(function(a){return a.action==="skill"})) {
-      skillReady = true;
-    }
-  }
-  if (skillReady) {
+  // Skill usage
+  var skSamples=subset(samples,function(s){return s.skillReady&&s.hasEnemy});
+  if(skSamples.length>0&&skSamples.filter(function(s){return s.action==="skill"}).length/skSamples.length>0.15){
     seq.push({if:{path:"self.skillCooldown",op:"eq",value:0},then:{action:"skill"}});
   }
 
-  // Priority: pickup if no weapon and items near
-  seq.push({if:{path:"self.weapon",op:"null"},then:{action:"pickup"}});
+  // Pickup when unarmed
+  var unarmed=subset(samples,function(s){return !s.hasWeapon});
+  if(unarmed.length>0&&mostCommon(unarmed.map(function(s){return s.action}))==="pickup"){
+    seq.push({if:{path:"self.weapon",op:"null"},then:{action:"hunt_item"}});
+  }
 
-  // Priority: shoot if enemy and weapon ready
-  seq.push({
-    if:{path:"self.weaponCooldown",op:"eq",value:0},
-    then:{action:"shoot",dir:"enemy"}
-  });
-
-  // Default: move toward enemy or capture
-  seq.push({action:"move",dir:"enemy"});
-
+  // Combat core
+  if(closeEnemy.length>0){
+    var ca=mostCommon(closeEnemy.map(function(s){return s.action}));
+    if(ca==="shoot"){
+      seq.push({if:{op:"no_enemy"},then:{action:"move",dir:"enemy"}});
+      seq.push({if:{op:"dist_lt",value:6},then:{action:"shoot",dir:"enemy"}});
+      seq.push({action:"move",dir:"enemy"});
+    } else {
+      seq.push({if:{op:"no_enemy"},then:{action:"move",dir:"enemy"}});
+      seq.push({if:{op:"dist_lt",value:4},then:{action:"move",dir:"capture"}});
+      seq.push({action:"move",dir:"capture"});
+    }
+  } else {
+    seq.push({if:{op:"no_enemy"},then:{action:"move",dir:"enemy"}});
+    seq.push({if:{op:"dist_lt",value:6},then:{action:"shoot",dir:"enemy"}});
+    seq.push({action:"move",dir:"enemy"});
+  }
   return {sequence:seq};
 }
-
 // AI code generation
 async function generateCode() {
   const prompt = document.getElementById('regPrompt').value;
