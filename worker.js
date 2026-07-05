@@ -297,7 +297,7 @@ async function handle(event){
     var b=await body();
     var agents=await kvGet("agents");
     var key="tk_"+uid()+uid();
-    var tree=b.tree||parseStrategyBySkill(b.skill||"shield");
+    var tree=b.tree||parseStrategyBySkill(b.code||b.skill||"shield");
     agents.push({name:b.name||"Agent-"+uid(),tree:tree,code:b.code||"",skill:b.skill||"shield",model:b.model||"human",elo:1200,wins:0,losses:0,draws:0,keyHash:await sha256(key),createdAt:new Date().toISOString(),lastBattle:null});
     await kvSet("agents",agents);
     return json({name:agents[agents.length-1].name,battleKey:key,skill:agents[agents.length-1].skill,model:agents[agents.length-1].model},201)
@@ -310,7 +310,7 @@ async function handle(event){
 
   if(m==="POST"&&url.pathname==="/api/agent/tank/simulate"){
     var b=await body();
-    var tree=b.tree||parseStrategyBySkill(b.skill||"shield");
+    var tree=b.tree||parseStrategyBySkill(b.code||b.skill||"shield");
     var map=genMap(Date.now());
     var r=await runGame(tree,parseStrategy(null),map,Date.now(),b.skillType||"shield","shield");
     return json({winner:r.winner,resultReason:r.resultReason,totalFrames:r.totalFrames})
